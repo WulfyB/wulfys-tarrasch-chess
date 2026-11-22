@@ -10,9 +10,12 @@
 //       - the moved piece is left hanging and the engine's reply doesn't take it (it can't)
 //     Only the start of the line counts: a sacrifice further down the line belongs to that later
 //     move, and a line that's cut short never counts as "the material stayed lost".
+//   * the material stays down once the exchanges in the line are over: the deficit is counted at
+//     the first quiet move (not a capture) after the opponent takes, so finishing an even trade
+//     (e.g. recapturing, then swapping rooks) is never a sacrifice
 //   * the mover is still clearly better afterwards (>= kBrilliantMinAfterCp, or mating)
 //   * the mover wasn't already crushing (>= kAlreadyWinningCp) - unless it was also the only move,
-//     or the sacrifice forces mate (sacrificing for mate always counts)
+//     or the sacrifice forces mate (a real mate score; a capped "+10" conversion doesn't count)
 //
 // Great (!): the only good move. All of:
 //   * not a book move, not brilliant
@@ -23,6 +26,12 @@
 //   * it isn't obvious: not taking free material (an undefended piece, or one worth at least the
 //     piece taking it), not a recapture, not checkmate itself, not a king stepping out of check,
 //     not the next move of the mover's own combination that was already judged, and >= 3 legal moves
+//   * a quick search finds it too: if the engine already picks it at kObviousDepth with the same
+//     "only move" gap (analysis.cpp checks this with a fresh hash), it was obvious - e.g. pushing an
+//     attacked passed pawn, or the one recapture that avoids losing
+//   * endgames (both sides' pieces, pawns and kings aside, total <= kEndgamePieces points): it has
+//     to change the result - it wins where the next best only draws (or loses), or it is the only
+//     draw where the next best loses. Win / loss = at least kResultCp either way, or a mate.
 //
 // Neither changes accuracy; they are shown on top of it.
 #pragma once
@@ -45,6 +54,9 @@ const int    kGreatKeepCp         = 80;
 const int    kGreatSavesFromCp    = -150;    // second-best this bad (or worse) ...
 const int    kGreatSavedToCp      = -80;     // ... while the move keeps the mover at least here
 const int    kGreatStillWinningCp = 300;     // if the second-best still keeps +3.0, the move wasn't critical
+const int    kObviousDepth        = 6;       // a Great the engine already finds at this depth is obvious
+const int    kEndgamePieces       = 13;      // non-pawn material of both sides together (R+B vs R = 13)
+const int    kResultCp            = 200;     // endgame: +2.0 or better counts as winning
 
 struct SpecialInput {
     std::string fenBefore;                  // position before the move
@@ -58,6 +70,7 @@ struct SpecialInput {
     bool  prevWasCapture = false;
     bool  followsUp = false;                // the move continues the mover's own earlier special move's line
     bool  book = false;
+    bool  obvious = false;                  // a shallow search (kObviousDepth) already finds it as the only move
 };
 
 struct SpecialResult {

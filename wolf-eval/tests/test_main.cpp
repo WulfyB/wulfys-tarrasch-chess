@@ -478,6 +478,37 @@ static void testSpecial() {
     CHECK(judgeSpecial(recap).kind == Special::None);                    // just taking back
     SpecialInput notBest = only; notBest.isBest = false;
     CHECK(judgeSpecial(notBest).kind == Special::None);
+
+    // A friend's game (tests/games: not stored; rows are real Stockfish 11 data):
+    // 29.Bxd5 only finishes an even trade (28...Bxd5, then the rooks come off): never brilliant,
+    // whatever the engine's line looks like
+    SpecialInput bxd5 = specialRow("2r1r3/pp6/5kpp/3bpp2/8/PB6/1P3PPP/2R1R1K1 w - - 0 29|b3d5|b3d5,c8c1,e1c1,e8e7,g1f1,e5e4,f1e2,h6h5,h2h4,g6g5,h4g5,f6g5,c1c8,h5h4,c8h8,e7d7,d5a2,d7d6,h8h7,d6b6,b2b3,f5f4,a3a4,b6a6,h7b7,f4f3,g2f3,|C417|C417|1|C315|1|c6d5|1|0");
+    CHECK(judgeSpecial(bxd5).kind != Special::Brilliant);
+    bxd5.line = {"b3d5", "c8c1", "e1c1"};
+    CHECK(judgeSpecial(bxd5).kind != Special::Brilliant);
+    bxd5.line = {"b3d5", "c8c1"};                         // cut off in the middle of the trade
+    CHECK(judgeSpecial(bxd5).kind != Special::Brilliant);
+    bxd5.line = {"b3d5", "c8c1", "e1c1", "e8c8", "c1c8"};  // more swaps: still nothing given away
+    CHECK(judgeSpecial(bxd5).kind != Special::Brilliant);
+    // 45.Bxf5 gives a bishop for two pawns in a position that's already completely won (+59, not a
+    // mate score): a conversion, not a brilliancy
+    CHECK(judgeSpecial(specialRow("2B5/8/6pp/5p2/3k1K1P/5P2/8/8 w - - 4 45|c8f5|c8f5,g6f5,h4h5,d4c5,f4f5,c5d6,f5g6,d6e5,f3f4,e5e4,g6h6,e4f5,h6g7,f5e4,g7g6,e4f4,h5h6,f4e3,h6h7,e3d4,h7h8q,d4c5,g6f5,|C5911|C5938|1|C5902|0|c3d4|0|0")).kind != Special::Brilliant);
+    // 52.h6 (K+P vs K): the pawn is attacked and pushing it is the one way to win - a quick search
+    // sees that, so it's obvious
+    SpecialInput h6 = specialRow("8/6K1/8/6kP/8/8/8/8 w - - 3 52|h5h6|h5h6,g5f5,h6h7,f5e4,g7g6,e4e3,h7h8q,e3d3,h8b2,d3c4,b2a3,c4d4,a3b4,d4d5,b4c3,d5e4,g6g5,e4d5,g5f6,d5e4,c3d2,e4f3,f6e5,|M18|M18|1|C0|1|f5g5|0|0");
+    CHECK(judgeSpecial(h6).kind == Special::Great);       // without the quick-search verdict
+    h6.obvious = true;
+    CHECK(judgeSpecial(h6).kind == Special::None);
+    // Endgame: only counts if it changes the result. +1.9 vs -0.1 is "draw either way" here...
+    SpecialInput eg = specialRow("8/6K1/8/6kP/8/8/8/8 w - - 3 52|h5h6|h5h6,g5f5,h6h7,f5e4,g7g6,e4e3,h7h8q,e3d3,h8b2,d3c4,b2a3,c4d4,a3b4,d4d5,b4c3,d5e4,g6g5,e4d5,g5f6,d5e4,c3d2,e4f3,f6e5,|M18|M18|1|C0|1|f5g5|0|0");
+    eg.best = eg.played = Score::Cp(190); eg.second = Score::Cp(-10);
+    CHECK(judgeSpecial(eg).kind == Special::None);
+    eg.best = eg.played = Score::Cp(250);                 // ...but a win where the next best draws is great
+    CHECK(judgeSpecial(eg).kind == Special::Great);
+    eg.best = eg.played = Score::Cp(0); eg.second = Score::Cp(-450);   // the only draw, the rest loses
+    CHECK(judgeSpecial(eg).kind == Special::Great);
+    SpecialInput mg = only; mg.best = mg.played = Score::Cp(190); mg.second = Score::Cp(-10);
+    CHECK(judgeSpecial(mg).kind == Special::Great);       // the same numbers in a middlegame still count
     SpecialInput cosy = only; cosy.best = cosy.played = Score::Cp(830); cosy.second = Score::Cp(410);
     CHECK(judgeSpecial(cosy).kind == Special::None);                     // next best still +4: not critical
 

@@ -250,6 +250,19 @@ GameReport analyseGame(const PgnGame &game, UciEngine &engine, const AnalysisOpt
                 si.book = rep.moves[i].book;
                 si.followsUp = followsUp;
                 SpecialResult sr = judgeSpecial(si);
+                if (sr.kind == Special::Great) {
+                    // Would a quick look find it? Fresh hash, so the deep search above can't help.
+                    engine.newGame();
+                    EngineResult quick = engine.analyse(fens[i], kObviousDepth);
+                    if (quick.ok && quick.bestMoveUci == uci && quick.hasSecond) {
+                        auto cp = [](bool mate, int v) { return mate ? (v > 0 ? CP_CEILING : -CP_CEILING) : std::max(-CP_CEILING, std::min(CP_CEILING, v)); };
+                        double gap = winningChances(cp(quick.isMate, quick.value)) - winningChances(cp(quick.secondIsMate, quick.secondValue));
+                        if (gap >= kOnlyMoveGap) {
+                            si.obvious = true;
+                            sr = judgeSpecial(si);
+                        }
+                    }
+                }
                 rep.moves[i].special = sr.kind;
                 rep.moves[i].specialWhy = sr.why;
                 if (sr.kind != Special::None && si.line.size() > 1) {

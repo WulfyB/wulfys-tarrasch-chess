@@ -152,9 +152,12 @@ moves at every position, so reviews take about 1.3-1.6x longer. Turn them off wi
   - The moved piece is left hanging, and the engine's reply doesn't take it.
   - Only the start of the engine's line counts. A sacrifice further down the line belongs to that
     later move, and a line that's cut short never counts as "the material stayed lost".
+  - The material has to stay down once the exchanges are over: it's counted at the first quiet
+    move (not a capture) after the opponent takes. Finishing an even trade, like recapturing and
+    then swapping rooks, is never a sacrifice.
 - The player is still clearly better afterwards: +1.0 or more, or mating.
 - The player wasn't already crushing (+6.0 or more), unless it was also the only good move or the
-  sacrifice forces mate.
+  sacrifice forces mate (a real mate the engine sees, not just a huge evaluation).
 
 **Great (!)** is the only good move. All of these must hold:
 - It isn't a book move and isn't brilliant.
@@ -170,5 +173,11 @@ moves at every position, so reviews take about 1.3-1.6x longer. Turn them off wi
   - the next step of the player's own combination that was already marked ! or !! (the engine's
     line for that move predicted it)
   - a position with fewer than 3 legal moves
+  - a move a quick search already finds: the engine looks again at depth 6 with a fresh hash, and
+    if it already picks the move with the same "only move" gap, it wasn't hard to see (pushing an
+    attacked passed pawn, the one recapture that avoids losing, and so on)
+- In endgames (the pieces other than kings and pawns add up to 13 points or less, e.g. rook and
+  bishop against rook) it has to change the result: it wins where the next best only draws or
+  loses, or it's the only draw where the next best loses. Winning means +2.0 or better (or mate).
 
 The thresholds are constants at the top of `core/special.h`, so they're easy to tune.

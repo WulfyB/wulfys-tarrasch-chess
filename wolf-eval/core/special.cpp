@@ -146,7 +146,7 @@ SpecialResult judgeSpecial(const SpecialInput &in)
         std::vector<int> deficit;   // after each ply of the line
         std::vector<char> lost;     // piece captured by that ply (if any)
         bool ended = false;         // the line stops because the game is over (mate/stalemate)
-        for (size_t k = 0; k < in.line.size() && k < 6; ++k) {
+        for (size_t k = 0; k < in.line.size() && k < 10; ++k) {
             thc::Move m;
             if (!m.TerseIn(&r, in.line[k].c_str())) break;
             lost.push_back(pieceAt(r, squareOf(in.line[k])));
@@ -156,17 +156,24 @@ SpecialResult judgeSpecial(const SpecialInput &in)
             r.Evaluate(t);
             if (t != thc::NOT_TERMINAL) { ended = true; break; }
         }
+        auto isCapture = [&](size_t k) { return k < lost.size() && lost[k] != ' ' && lost[k] != 0; };
         // The opponent takes on its first or second reply (index 1 or 3), the mover was not
-        // already that far down before it, and the mover's next move doesn't win it straight back.
+        // already that far down before it, and the material is still down once the exchanges
+        // that follow are over (at the first quiet move), so an even trade never counts.
         for (size_t k = 1; k <= 3 && k < deficit.size(); k += 2) {
             if (deficit[k] < kSacrificePoints || deficit[k - 1] >= kSacrificePoints) continue;
             // a capture on the second reply only counts if it takes the piece this move offered
             // (otherwise it's the next move's sacrifice)
             if (k == 3 && (squareOf(in.line[3]) != squareOf(in.playedUci) ||
                            in.line[2].substr(0, 2) == squareOf(in.playedUci))) break;
-            bool known = k + 1 < deficit.size();
-            bool holds = known ? deficit[k + 1] >= kSacrificePoints : ended;
-            if (holds && deficit[k] > sacPoints) {
+            size_t j = k + 1;
+            while (j < deficit.size() && isCapture(j)) ++j;
+            bool known = j < deficit.size();          // a quiet move ends the exchanges inside the line
+            int settled = deficit[j - 1];
+            // the mover's next move doesn't win it straight back, and it's still down when the dust settles
+            bool nextHolds = k + 1 >= deficit.size() || deficit[k + 1] >= kSacrificePoints;
+            bool holds = nextHolds && settled >= kSacrificePoints && (known || ended);
+            if (holds) {
                 sacPoints = deficit[k];
                 sacPiece = lost[k];
             }
@@ -187,7 +194,8 @@ SpecialResult judgeSpecial(const SpecialInput &in)
     }
 
     // ---------------- brilliant
-    bool forcesMate = playedCp >= CP_CEILING;
+    const Score &after = in.isBest ? in.best : in.played;
+    bool forcesMate = after.is_mate && (white ? after.value > 0 : after.value < 0);
     if (sacPoints >= kSacrificePoints && loss <= kBrilliantMaxLossCp && playedCp >= kBrilliantMinAfterCp &&
         (bestCp < kAlreadyWinningCp || onlyMove || forcesMate)) {
         res.kind = Special::Brilliant;
@@ -205,6 +213,21 @@ SpecialResult judgeSpecial(const SpecialInput &in)
         return res;
     if (secondCp >= kGreatStillWinningCp)
         return res;   // the next best move still wins comfortably: not critical
+    if (in.obvious)
+        return res;   // a quick look already finds it: not hard to see
+    {
+        int pieces = 0;
+        for (int i = 0; i < 64; ++i) {
+            char p = cr.squares[i];
+            if (p != ' ' && p != 0 && std::toupper((unsigned char)p) != 'P' && std::toupper((unsigned char)p) != 'K')
+                pieces += pieceValue(p);
+        }
+        if (pieces <= kEndgamePieces) {
+            auto result = [](int cp) { return cp >= kResultCp ? 1 : cp <= -kResultCp ? -1 : 0; };
+            if (result(playedCp) <= result(secondCp))
+                return res;   // endgame: the next best gets the same result, so nothing was decided
+        }
+    }
     {
         thc::ChessRules after = cr;
         after.PlayMove(mv);
